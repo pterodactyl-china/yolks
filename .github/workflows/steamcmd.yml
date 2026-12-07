@@ -1,0 +1,36 @@
+name: build steamcmd
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 0 * * 1"
+  push:
+    branches:
+      - master
+    paths:
+      - steamcmd/**
+jobs:
+  push:
+    name: "steamcmd:${{ matrix.distro }}"
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        distro:
+          - debian
+          - ubuntu
+          - ubuntu_24.04
+          - dotnet
+          - sniper
+          - proton
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+        with:
+          buildkitd-flags: --debug
+      - uses: ./.github/actions/publish-image
+        with:
+          context: ./steamcmd
+          file: ./steamcmd/${{ matrix.distro }}/Dockerfile
+          platforms: linux/amd64
+          tags: |
+            registry.cn-shanghai.aliyuncs.com/pterodactyl-china/steamcmd:${{ matrix.distro }}

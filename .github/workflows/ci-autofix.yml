@@ -3,13 +3,35 @@ name: ci autofix
 on:
   workflow_run:
     workflows:
+      - build alpine_tini
+      - build apps
       - build oses
+      - build bot
+      - build box64
+      - build bun
+      - build dart
+      - build debian/ubuntu
+      - build dotnet
+      - build elixir
+      - build erlang
       - build games
+      - build games (community)
       - build go
       - build installers
+      - build installers (debian_bookworm, ubuntu)
       - build java
+      - build mariadb
+      - build mongodb
+      - build mono
       - build nodejs
+      - build nodejs_debian
+      - build postgres
       - build python
+      - build python_debian
+      - build redis
+      - build rust
+      - build steamcmd
+      - build wine
     types: [completed]
 
 permissions:

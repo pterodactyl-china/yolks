@@ -1,0 +1,35 @@
+name: build redis
+on:
+  # Allows you to run this workflow manually from the Actions tab
+  workflow_dispatch:
+  schedule:
+    - cron: "0 4 * * 1"
+  push:
+    branches:
+      - master
+    paths:
+      - redis/**
+jobs:
+  push:
+    name: "yolks:redis_${{ matrix.tag }}"
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        tag:
+          - 5
+          - 6
+          - 7
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+        with:
+          buildkitd-flags: --debug
+      - uses: ./.github/actions/publish-image
+        with:
+          context: ./redis
+          file: ./redis/${{ matrix.tag }}/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          tags: |
+            registry.cn-shanghai.aliyuncs.com/pterodactyl-china/yolks:redis_${{ matrix.tag }}

@@ -1,0 +1,36 @@
+name: build rust
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 4 * * 1"
+  push:
+    branches:
+      - master
+    paths:
+      - rust/**
+jobs:
+  push:
+    name: "yolks:rust_${{ matrix.tag }}"
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        tag:
+          - '1.31'
+          - '1.56'
+          - '1.60'
+          - latest
+    steps:
+      - uses: actions/checkout@v4
+      # Setup QEMU for ARM64 Build
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+        with:
+          buildkitd-flags: --debug
+      - uses: ./.github/actions/publish-image
+        with:
+          context: ./rust
+          file: ./rust/${{ matrix.tag }}/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          tags: |
+            registry.cn-shanghai.aliyuncs.com/pterodactyl-china/yolks:rust_${{ matrix.tag }}

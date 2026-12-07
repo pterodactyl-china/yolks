@@ -7,10 +7,10 @@ on:
     branches:
       - master
     paths:
-      - games/**
-permissions:
-  packages: write
-
+      - games/source/**
+      - games/rust/**
+      - games/hytale/**
+      - games/conan_exiles/**
 jobs:
   push:
     name: "games:${{ matrix.game }}"

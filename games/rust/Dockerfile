@@ -24,7 +24,7 @@ FROM 		--platform=$TARGETOS/$TARGETARCH debian:bookworm-slim
 
 LABEL       author="Isaac A." maintainer="isaac@isaacs.site"
 
-LABEL       org.opencontainers.image.source="https://github.com/pterodactyl/yolks"
+LABEL       org.opencontainers.image.source="https://github.com/pterodactyl-china/yolks"
 LABEL       org.opencontainers.image.licenses=MIT
 
 ENV         DEBIAN_FRONTEND=noninteractive
@@ -40,8 +40,14 @@ RUN			dpkg --add-architecture i386 \
 			&& apt update \
 			&& apt install -y nodejs \
 			&& mkdir /node_modules \
-			&& npm install --prefix / ws \
+			&& cd /tmp && npm install ws && mv /tmp/node_modules/* /node_modules/ && rm -rf /tmp/node_modules /tmp/package-lock.json \
 			&& useradd -d /home/container -m container
+
+RUN 		apt-get install -y locales
+RUN 		sed -i -e 's/# zh_CN.UTF-8 UTF-8/zh_CN.UTF-8 UTF-8/' /etc/locale.gen && sed -i -e 's/# en_US.UTF-8 UTF-8/en_US.UTF-8 UTF-8/' /etc/locale.gen && locale-gen
+ENV 		LANG en_US.UTF-8
+ENV 		LANGUAGE en_US:zh_CN
+ENV 		LC_ALL en_US.UTF-8
 
 USER 		container
 ENV  		USER=container HOME=/home/container

@@ -25,8 +25,8 @@
 # Give everything time to initialize for preventing SteamCMD deadlock
 sleep 1
 
-# Default the TZ environment variable to UTC.
-TZ=${TZ:-UTC}
+# Default the TZ environment variable to CST.
+TZ=${TZ:-CST}
 export TZ
 
 # Set environment variable that holds the Internal Docker IP

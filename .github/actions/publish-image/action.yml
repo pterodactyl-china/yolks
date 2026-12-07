@@ -1,0 +1,86 @@
+name: publish image
+description: 构建镜像并推送到中转仓库（ghcr），再由 upload-images 统一排队搬运到阿里云
+
+inputs:
+  context:
+    description: 构建上下文
+    required: true
+  file:
+    description: Dockerfile 路径
+    required: true
+  platforms:
+    description: 目标平台
+    required: true
+  tags:
+    description: 最终要发布到阿里云的标签（一行一个），中转标签由此映射
+    required: true
+  cache-from:
+    description: 传给 buildx 的 cache-from（原样透传，例如 type=local,src=/tmp/.buildx-cache）
+    required: false
+    default: ""
+  cache-to:
+    description: 传给 buildx 的 cache-to（原样透传）
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: 映射中转仓库标签
+      id: refs
+      shell: bash
+      env:
+        TAGS: ${{ inputs.tags }}
+      run: |
+        owner_lc="${GITHUB_REPOSITORY_OWNER,,}"
+        refs=$(printf '%s\n' "$TAGS" \
+          | sed -E "s#^[[:space:]]*[^[:space:]/]+/[^[:space:]/]+/#ghcr.io/${owner_lc}/#" \
+          | sed '/^[[:space:]]*$/d')
+        if printf '%s\n' "$refs" | grep -qv '^ghcr\.io/'; then
+          echo "标签映射失败，未全部指向中转仓库：" >&2
+          printf '%s\n' "$refs" >&2
+          exit 1
+        fi
+        {
+          echo 'tags<<GH_TAGS_EOF'
+          echo "$refs"
+          echo 'GH_TAGS_EOF'
+        } >> "$GITHUB_OUTPUT"
+        echo "中转标签："
+        echo "$refs"
+
+    - uses: docker/login-action@v4
+      with:
+        registry: ghcr.io
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+
+    - name: 构建并推送到中转仓库
+      shell: bash
+      env:
+        CONTEXT: ${{ inputs.context }}
+        FILE: ${{ inputs.file }}
+        PLATFORMS: ${{ inputs.platforms }}
+        CACHE_FROM: ${{ inputs.cache-from }}
+        CACHE_TO: ${{ inputs.cache-to }}
+        REFS: ${{ steps.refs.outputs.tags }}
+      run: |
+        set -uo pipefail
+        PLATFORMS=$(printf '%s' "$PLATFORMS" | tr -d '[:space:]')
+        args=(--file "$FILE" --platform "$PLATFORMS" --push --provenance=false --sbom=false)
+        while IFS= read -r ref; do
+          [ -n "$ref" ] && args+=(--tag "$ref")
+        done <<< "$REFS"
+        [ -n "$CACHE_FROM" ] && args+=(--cache-from "$CACHE_FROM")
+        [ -n "$CACHE_TO" ] && args+=(--cache-to "$CACHE_TO")
+
+        echo "docker buildx build ${args[*]} $CONTEXT"
+        for attempt in 1 2 3; do
+          if docker buildx build "${args[@]}" "$CONTEXT"; then
+            exit 0
+          fi
+          echo "第 ${attempt} 次构建/推送失败，20s 后重试" >&2
+          sleep 20
+        done
+        echo "构建或推送连续三次失败" >&2
+        exit 1

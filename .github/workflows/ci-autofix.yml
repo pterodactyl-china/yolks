@@ -1,0 +1,84 @@
+name: ci autofix
+
+on:
+  workflow_run:
+    workflows:
+      - build oses
+      - build games
+      - build go
+      - build installers
+      - build java
+      - build nodejs
+      - build python
+    types: [completed]
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: ci-autofix-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: true
+
+jobs:
+  autofix:
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_branch }}
+          fetch-depth: 0
+
+      - name: 防止无限修复
+        id: guard
+        run: |
+          n=$(git log --format=%s -n 5 | grep -c '自动修复构建错误' || true)
+          echo "recent=$n" >> "$GITHUB_OUTPUT"
+          [ "$n" -lt 3 ] && echo "ok=1" >> "$GITHUB_OUTPUT" || echo "ok=0" >> "$GITHUB_OUTPUT"
+
+      - name: 安装依赖
+        if: steps.guard.outputs.ok == '1'
+        run: python3 -m pip install --quiet --disable-pip-version-check pyyaml
+
+      - name: 按日志自动修复
+        id: fix
+        if: steps.guard.outputs.ok == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -uo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          gh api "/repos/$REPO/actions/runs/$RUN_ID/jobs?per_page=100" \
+            --jq '.jobs[] | select(.conclusion=="failure") | "\(.id)|\(.name)"' > /tmp/failed.txt
+          while IFS='|' read -r job_id job_name; do
+            [ -z "${job_id:-}" ] && continue
+            if gh api "/repos/$REPO/actions/jobs/$job_id/logs" > "/tmp/job-$job_id.log" 2>/dev/null; then
+              python3 .github/scripts/autofix.py --job "$job_name" --log "/tmp/job-$job_id.log" || true
+            fi
+          done < /tmp/failed.txt
+          if git diff --quiet; then
+            echo "changed=0" >> "$GITHUB_OUTPUT"
+            echo "没有匹配到可自动修复的问题" >> "$GITHUB_STEP_SUMMARY"
+          else
+            git add -A
+            git commit -m "chore(ci): 自动修复构建错误"
+            git push
+            echo "changed=1" >> "$GITHUB_OUTPUT"
+            git --no-pager diff --stat HEAD~1 >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: 重新触发失败的工作流
+        if: steps.fix.outputs.changed == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          WF: ${{ github.event.workflow_run.path }}
+        run: |
+          set -euo pipefail
+          name=$(basename "$WF")
+          echo "重新触发 $name"
+          gh workflow run "$name" --ref "${{ github.event.workflow_run.head_branch }}"

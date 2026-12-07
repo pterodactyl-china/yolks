@@ -21,6 +21,8 @@ jobs:
         with:
           ref: master
           fetch-depth: 0
+          # GITHUB_TOKEN 无权推送 .github/workflows/**，需要带 workflow 权限的 PAT
+          token: ${{ secrets.SYNC_TOKEN || github.token }}
 
       - name: 配置 git 与上游
         run: |

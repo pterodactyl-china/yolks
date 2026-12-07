@@ -26,7 +26,6 @@ jobs:
           - 11j9
           - 11zulu
           - 16
-          - 16j9
           - 16zulu
           - 17
           - 17j9
@@ -60,5 +59,28 @@ jobs:
           context: ./java
           file: ./java/${{ matrix.tag }}/Dockerfile
           platforms: linux/amd64,linux/arm64
+          tags: |
+            registry.cn-shanghai.aliyuncs.com/pterodactyl-china/yolks:java_${{ matrix.tag }}
+
+  pushAMD64Only:
+    name: "yolks:java_${{ matrix.tag }}"
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        tag:
+          - 16j9
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/setup-buildx-action@v4
+        with:
+          buildkitd-flags: --debug
+
+      - uses: ./.github/actions/publish-image
+        with:
+          context: ./java/${{ matrix.tag }}
+          file: ./java/${{ matrix.tag }}/Dockerfile
+          platforms: linux/amd64
           tags: |
             registry.cn-shanghai.aliyuncs.com/pterodactyl-china/yolks:java_${{ matrix.tag }}

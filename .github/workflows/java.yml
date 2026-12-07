@@ -79,7 +79,7 @@ jobs:
 
       - uses: ./.github/actions/publish-image
         with:
-          context: ./java/${{ matrix.tag }}
+          context: ./java
           file: ./java/${{ matrix.tag }}/Dockerfile
           platforms: linux/amd64
           tags: |

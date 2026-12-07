@@ -51,7 +51,7 @@ jobs:
 
       - name: 推送（干净合并直接进 master，有冲突则提 PR）
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.SYNC_TOKEN || github.token }}
           BRANCH: sync/upstream-${{ github.run_id }}
         run: |
           set -euo pipefail

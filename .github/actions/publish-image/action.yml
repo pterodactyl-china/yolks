@@ -66,6 +66,7 @@ runs:
         REFS: ${{ steps.refs.outputs.tags }}
       run: |
         set -uo pipefail
+        PLATFORMS=$(printf '%s' "$PLATFORMS" | tr -d '[:space:]')
         args=(--file "$FILE" --platform "$PLATFORMS" --push --provenance=false --sbom=false)
         while IFS= read -r ref; do
           [ -n "$ref" ] && args+=(--tag "$ref")

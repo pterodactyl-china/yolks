@@ -62,7 +62,14 @@ jobs:
             git push origin "$BRANCH"
             gh pr create --base master --head "$BRANCH" \
               --title "chore(upstream): 同步 pterodactyl/yolks" \
-              --body "自动合并上游，冲突已按规则处理（workflow 重新套用统一上传入口、README 保留中文、Dockerfile 取上游由 ci-autofix 再修）。请检查后合并。" || true
+              --body "自动合并上游，冲突已按规则处理（workflow 重新套用统一上传入口、README 保留中文、Dockerfile 取上游由 ci-autofix 再修）。请检查后合并。" \
+              || gh api -X POST "repos/${{ github.repository }}/pulls" \
+                   -f "title=chore(upstream): 同步 pterodactyl/yolks" \
+                   -f "head=$BRANCH" -f "base=master" \
+                   -f "body=自动合并上游，冲突已按规则处理，请检查后合并。" \
+              || true
+            echo "分支已推送：$BRANCH" >> "$GITHUB_STEP_SUMMARY"
+            echo "如 PR 未自动创建，可打开：https://github.com/${{ github.repository }}/compare/master...$BRANCH" >> "$GITHUB_STEP_SUMMARY"
           else
             git push origin master
           fi

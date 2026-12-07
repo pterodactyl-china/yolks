@@ -8,9 +8,6 @@ on:
       - master
     paths:
       - java/**
-permissions:
-  packages: write
-
 jobs:
   push:
     name: "yolks:java_${{ matrix.tag }}"
@@ -21,31 +18,21 @@ jobs:
         tag:
           - 8
           - 8j9
-          - 8zulu
           - 11
           - 11j9
-          - 11zulu
           - 16
-          - 16zulu
+          - 16j9
           - 17
           - 17j9
-          - 17zulu
           - 18
           - 18j9
-          - 18zulu
           - 19
           - 19j9
-          - 19zulu
           - 21
-          - 21zulu
           - 22
-          - 22zulu
           - 23
-          - 23zulu
           - 24
-          - 24zulu
           - 25
-          - 25zulu
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-qemu-action@v3
@@ -58,29 +45,7 @@ jobs:
         with:
           context: ./java
           file: ./java/${{ matrix.tag }}/Dockerfile
-          platforms: linux/amd64,linux/arm64
-          tags: |
-            registry.cn-shanghai.aliyuncs.com/pterodactyl-china/yolks:java_${{ matrix.tag }}
-
-  pushAMD64Only:
-    name: "yolks:java_${{ matrix.tag }}"
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        tag:
-          - 16j9
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: docker/setup-buildx-action@v4
-        with:
-          buildkitd-flags: --debug
-
-      - uses: ./.github/actions/publish-image
-        with:
-          context: ./java
-          file: ./java/${{ matrix.tag }}/Dockerfile
-          platforms: linux/amd64
+          # ibm-semeru-runtimes:open-16-jdk has no arm64 image
+          platforms: ${{ matrix.tag == '16j9' && 'linux/amd64' || 'linux/amd64,linux/arm64' }}
           tags: |
             registry.cn-shanghai.aliyuncs.com/pterodactyl-china/yolks:java_${{ matrix.tag }}

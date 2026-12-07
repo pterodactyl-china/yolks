@@ -54,6 +54,9 @@ def rewrite_workflow(path):
         out.append(line)
         i += 1
     text = '\n'.join(out)
+    # 上游新镜像的标签指向 ghcr.io/pelican-eggs 或 parkervcp，改成本仓的阿里云命名空间
+    text = re.sub(r'ghcr\.io/(pelican-eggs|parkervcp)/([a-z0-9-]+):',
+                  r'registry.cn-shanghai.aliyuncs.com/pterodactyl-china/\2:', text)
     with open(path, 'w', encoding='utf-8', newline='\n') as fh:
         fh.write(text)
     return n

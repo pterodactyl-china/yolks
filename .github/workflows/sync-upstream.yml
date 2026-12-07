@@ -1,0 +1,66 @@
+name: sync upstream
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 2 * * 0"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: master
+          fetch-depth: 0
+
+      - name: 配置 git 与上游
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/pterodactyl/yolks.git
+          git fetch --no-tags upstream master
+
+      - name: 合并上游
+        id: merge
+        run: |
+          if git merge --no-edit upstream/master; then
+            echo "conflict=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "conflict=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 自动解决冲突
+        if: steps.merge.outputs.conflict == 'true'
+        run: python3 .github/scripts/resolve_conflicts.py
+
+      - name: 校验工作流
+        run: |
+          python3 -m pip install --quiet --disable-pip-version-check pyyaml
+          python3 -c "import glob,yaml; [yaml.safe_load(open(f,encoding='utf-8')) for f in glob.glob('.github/workflows/*.yml')]"
+
+      - name: 推送（干净合并直接进 master，有冲突则提 PR）
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: sync/upstream-${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          if [ "${{ steps.merge.outputs.conflict }}" = "true" ]; then
+            git checkout -B "$BRANCH"
+            git add -A
+            git commit -m "chore(upstream): 自动合并上游并解决冲突" || echo "无改动"
+            git push origin "$BRANCH"
+            gh pr create --base master --head "$BRANCH" \
+              --title "chore(upstream): 同步 pterodactyl/yolks" \
+              --body "自动合并上游，冲突已按规则处理（workflow 重新套用统一上传入口、README 保留中文、Dockerfile 取上游由 ci-autofix 再修）。请检查后合并。" || true
+          else
+            git push origin master
+          fi

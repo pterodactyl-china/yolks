@@ -1,0 +1,81 @@
+name: upload to aliyun
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "*/30 * * * *"
+
+permissions:
+  packages: write
+  contents: read
+
+# 阿里云个人版 ACR 限制账号级并发上传数（建议 ≤10）。
+# 所有阿里云上传都收敛到本 workflow：矩阵 max-parallel 控制并发，
+# 多余标签在矩阵里排队；扫描是幂等的，运行被取消/重复都不会丢镜像。
+concurrency:
+  group: aliyun-image-push
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    name: scan pending
+    runs-on: ubuntu-latest
+    outputs:
+      pending: ${{ steps.scan.outputs.pending }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: 安装依赖
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq skopeo
+          python3 -m pip install --quiet --disable-pip-version-check pyyaml
+
+      - name: 生成构建目标
+        run: python3 .github/scripts/gen_matrix.py > /tmp/targets.json
+
+      - name: 扫描未同步的标签
+        id: scan
+        env:
+          GHCR_OWNER: ${{ github.repository_owner }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ github.token }}
+          ACR_USER: ${{ secrets.REPOSITORY_OWNER }}
+          ACR_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+        run: python3 .github/scripts/scan_pending.py /tmp/targets.json --github-output
+
+  upload:
+    name: ${{ matrix.dst }}
+    needs: scan
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      # 同时进行的搬运任务数 = 同时上传数，阿里云个人版上限为 10
+      max-parallel: 10
+      matrix: ${{ fromJSON(needs.scan.outputs.pending) }}
+    steps:
+      - name: 无需搬运
+        if: matrix.src == ''
+        run: echo "阿里云已是最新"
+
+      - name: 安装 skopeo
+        if: matrix.src != ''
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq skopeo
+
+      - name: 同步到阿里云
+        if: matrix.src != ''
+        env:
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ github.token }}
+          ACR_USER: ${{ secrets.REPOSITORY_OWNER }}
+          ACR_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+          SRC: ${{ matrix.src }}
+          DST: ${{ matrix.dst }}
+        run: |
+          set -euo pipefail
+          skopeo copy --all --retry-times 5 --retry-delay 5s \
+            --src-creds "$GHCR_USER:$GHCR_TOKEN" \
+            --dest-creds "$ACR_USER:$ACR_TOKEN" \
+            "docker://$SRC" "docker://$DST"

@@ -11,6 +11,9 @@ on:
 
 # Two separate jobs, first for multiarch (amd64, arm64), second for amd64 only
 
+permissions:
+  packages: write
+
 jobs:
   pushMultiArch:
     name: "yolks:installers_multiarch:${{ matrix.tag }}"
@@ -30,17 +33,11 @@ jobs:
         with:
           platforms: arm64,amd64
           image: tonistiigi/binfmt:qemu-v7.0.0-28
-      - uses: docker/login-action@v3
-        with:
-          registry: registry.cn-shanghai.aliyuncs.com
-          username: ${{ secrets.REPOSITORY_OWNER }}
-          password: ${{ secrets.REGISTRY_TOKEN }}
-      - uses: docker/build-push-action@v4
+      - uses: ./.github/actions/publish-image
         with:
           context: ./installers
           file: ./installers/${{ matrix.tag }}/Dockerfile
           platforms: linux/amd64,linux/arm64
-          push: true
           tags: |
             registry.cn-shanghai.aliyuncs.com/pterodactyl-china/installers:${{ matrix.tag }}
 
@@ -58,16 +55,10 @@ jobs:
         with:
           version: "v0.7.0"
           buildkitd-flags: --debug
-      - uses: docker/login-action@v3
-        with:
-          registry: registry.cn-shanghai.aliyuncs.com
-          username: ${{ secrets.REPOSITORY_OWNER }}
-          password: ${{ secrets.REGISTRY_TOKEN }}
-      - uses: docker/build-push-action@v4
+      - uses: ./.github/actions/publish-image
         with:
           context: ./installers
           file: ./installers/${{ matrix.tag }}/Dockerfile
           platforms: linux/amd64
-          push: true
           tags: |
             registry.cn-shanghai.aliyuncs.com/pterodactyl-china/installers:${{ matrix.tag }}
